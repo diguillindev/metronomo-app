@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>SyncMetronome - Metrónomo Sincronizado</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+            background: linear-gradient(135deg, #0a0f1e 0%, #0c1222 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        /* Container principal */
+        .app-container {
+            max-width: 550px;
+            width: 100%;
+            background: rgba(18, 25, 45, 0.85);
+            backdrop-filter: blur(10px);
+            border-radius: 48px;
+            padding: 24px 28px 36px;
+            box-shadow: 0 25px 45px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 140, 0, 0.2);
+            transition: all 0.2s ease;
+        }
+
+        /* Header */
+        .header {
+            text-align: center;
+            margin-bottom: 28px;
+        }
+        .header h1 {
+            font-size: 1.8rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #ffb347, #ff8c00);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            letter-spacing: -0.5px;
+        }
+        .header p {
+            color: #8e9aaf;
+            font-size: 0.85rem;
+            margin-top: 6px;
+        }
+
+        /* Estado de conexión */
+        .connection-status {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #0f1422;
+            padding: 10px 18px;
+            border-radius: 100px;
+            margin-bottom: 28px;
+            font-size: 0.8rem;
+            border: 1px solid #2a2f42;
+        }
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .led {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #ffaa44;
+            box-shadow: 0 0 5px #ffaa44;
+            animation: pulse 1.2s infinite;
+        }
+        .led.connected {
+            background: #2ecc71;
+            box-shadow: 0 0 8px #2ecc71;
+        }
+        .room-code {
+            font-family: monospace;
+            font-weight: bold;
+            background: #1e2538;
+            padding: 4px 12px;
+            border-radius: 40px;
+            letter-spacing: 1px;
+        }
+
+        /* Room panel */
+        .room-panel {
+            background: #0b1020;
+            border-radius: 32px;
+            padding: 20px;
+            margin-bottom: 24px;
+            border: 1px solid #262d44;
+        }
+        .input-group {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+        .input-group input {
+            flex: 1;
+            background: #151e2c;
+            border: 1px solid #2e3a4e;
+            padding: 14px 18px;
+            border-radius: 44px;
+            color: white;
+            font-size: 1rem;
+            outline: none;
+            transition: 0.2s;
+            font-family: monospace;
+            text-align: center;
+        }
+        .input-group input:focus {
+            border-color: #ff8c00;
+            box-shadow: 0 0 0 2px rgba(255, 140, 0, 0.2);
+        }
+        button {
+            background: #2a324b;
+            border: none;
+            padding: 0 22px;
+            border-radius: 44px;
+            font-weight: 600;
+            color: white;
+            cursor: pointer;
+            transition: 0.2s;
+            font-size: 0.9rem;
+        }
+        button.primary {
+            background: linear-gradient(95deg, #ff8c00, #ffb347);
+            color: #0a0f1e;
+            font-weight: bold;
+            box-shadow: 0 4px 12px rgba(255, 140, 0, 0.3);
+        }
+        button.primary:hover {
+            transform: scale(0.97);
+            filter: brightness(1.05);
+        }
+        button.danger {
+            background: #3a2a3a;
+            color: #ff8866;
+        }
+        .copy-btn {
+            background: #1e293b;
+            padding: 0 18px;
+        }
+
+        /* Metrónomo (solo host) */
+        .metronome-controls {
+            background: #0e1424;
+            border-radius: 28px;
+            padding: 18px;
+            margin-bottom: 20px;
+            text-align: center;
+            border: 1px solid #2a2f44;
+        }
+        .bpm-display {
+            font-size: 3.6rem;
+            font-weight: 800;
+            font-family: monospace;
+            background: linear-gradient(135deg, #fff, #ffbc6e);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            line-height: 1;
+        }
+        .bpm-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            margin: 16px 0;
+        }
+        .bpm-buttons button {
+            width: 56px;
+            height: 56px;
+            border-radius: 60px;
+            font-size: 1.8rem;
+            font-weight: bold;
+            background: #1f2a3e;
+        }
+        .play-pause {
+            margin-top: 12px;
+        }
+        .play-pause button {
+            padding: 12px 32px;
+            font-size: 1.2rem;
+            background: #ff8c00;
+            color: #0a0f1e;
+            font-weight: bold;
+        }
+
+        /* Info invitado */
+        .guest-view {
+            text-align: center;
+            background: #0e1424;
+            border-radius: 28px;
+            padding: 22px;
+            color: #cdd9ff;
+        }
+        .guest-view .bpm-guest {
+            font-size: 2.6rem;
+            font-weight: bold;
+            color: #ffaa55;
+            margin: 12px 0;
+        }
+
+        /* Indicador visual de pulso */
+        .pulse-visual {
+            width: 100%;
+            height: 6px;
+            background: #2a2f44;
+            border-radius: 10px;
+            margin: 20px 0 8px;
+            overflow: hidden;
+        }
+        .pulse-bar {
+            width: 0%;
+            height: 100%;
+            background: #ff8c00;
+            transition: width 0.03s linear;
+        }
+        .beat-animation {
+            animation: beatFlash 0.1s ease-out;
+        }
+        @keyframes beatFlash {
+            0% { opacity: 0.4; background: #ffaa33; }
+            100% { opacity: 1; }
+        }
+        @keyframes pulse {
+            0% { opacity: 0.4; transform: scale(0.9);}
+            100% { opacity: 1; transform: scale(1.2);}
+        }
+
+        footer {
+            font-size: 0.7rem;
+            text-align: center;
+            color: #4a5572;
+            margin-top: 24px;
+        }
+        hr {
+            border-color: #232a40;
+            margin: 16px 0;
+        }
+        .participants {
+            font-size: 0.75rem;
+            background: #00000030;
+            padding: 6px 12px;
+            border-radius: 30px;
+            display: inline-block;
+        }
+    </style>
+    <!-- Librerías esenciales -->
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+</head>
+<body>
+<div class="app-container" id="app">
+    <div class="header">
+        <h1>🎧 SyncMetronome</h1>
+        <p>Metrónomo en tiempo real · WiFi sincronizado</p>
+    </div>
+
+    <div class="connection-status">
+        <div class="status-badge">
+            <span class="led" id="ledStatus"></span>
+            <span id="connText">Conectando...</span>
+        </div>
+        <div id="roomBadge" class="room-code">---</div>
+    </div>
+
+    <!-- Panel de sala (unirse / crear) -->
+    <div class="room-panel" id="roomPanel">
+        <div class="input-group">
+            <input type="text" id="roomCodeInput" placeholder="Código de sala (ej: ABC123)" maxlength="8" autocomplete="off">
+            <button id="joinBtn">🔗 Unirse</button>
+            <button id="createBtn" class="primary">✨ Crear sala</button>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span class="participants" id="participantCount">👥 0 conectados</span>
+            <span id="roleBadge" style="font-size:0.7rem; background:#1a1f30; padding:4px 12px; border-radius:40px;">⚡ invitado</span>
+        </div>
+    </div>
+
+    <!-- Vista Host (controles) -->
+    <div id="hostView" style="display: none;">
+        <div class="metronome-controls">
+            <div class="bpm-display" id="bpmValueHost">120</div>
+            <div class="bpm-buttons">
+                <button id="bpmDown">−</button>
+                <button id="bpmUp">+</button>
+            </div>
+            <div class="play-pause">
+                <button id="playPauseBtn">▶ Iniciar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Vista Invitado (solo escucha) -->
+    <div id="guestView" style="display: none;">
+        <div class="guest-view">
+            🎵 Escuchando metrónomo
+            <div class="bpm-guest" id="bpmValueGuest">120 BPM</div>
+            <div class="pulse-visual">
+                <div class="pulse-bar" id="pulseBarGuest"></div>
+            </div>
+            <small>El anfitrión controla el tempo</small>
+        </div>
+    </div>
+
+    <div class="pulse-visual" id="pulseGlobal">
+        <div class="pulse-bar" id="pulseGlobalBar"></div>
+    </div>
+    <footer>
+        ⚡ Sincronización por timestamp | Cada dispositivo reproduce el pulso localmente con Web Audio
+    </footer>
+</div>
+
+<script>
+    // ------------------- VARIABLES GLOBALES -------------------
+    let socket = null;
+    let currentRoom = null;
+    let isHost = false;
+    let currentTempo = 120;
+    let isPlaying = false;
+    let syncTransportStarted = false;  // evitar múltiples starts
+    let transportStartId = null;
+    
+    // Elementos DOM
+    const ledStatus = document.getElementById('ledStatus');
+    const connText = document.getElementById('connText');
+    const roomBadge = document.getElementById('roomBadge');
+    const roomCodeInput = document.getElementById('roomCodeInput');
+    const joinBtn = document.getElementById('joinBtn');
+    const createBtn = document.getElementById('createBtn');
+    const hostView = document.getElementById('hostView');
+    const guestView = document.getElementById('guestView');
+    const bpmValueHost = document.getElementById('bpmValueHost');
+    const bpmValueGuest = document.getElementById('bpmValueGuest');
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    const bpmUp = document.getElementById('bpmUp');
+    const bpmDown = document.getElementById('bpmDown');
+    const participantCountSpan = document.getElementById('participantCount');
+    const roleBadge = document.getElementById('roleBadge');
+    const pulseGlobalBar = document.getElementById('pulseGlobalBar');
+    let pulseBarGuest = document.getElementById('pulseBarGuest');
+
+    // ------------------- INICIALIZAR TONE.JS -------------------
+    // Necesitamos que el audio context empiece después de interacción usuario (política navegadores)
+    // Pero Tone.js ya maneja el inicio lazy. Configuramos metrónomo con sintetizador de click.
+    let metronomeSynth = null;
+    let metronomeLoop = null;
+    
+    function initAudio() {
+        if (metronomeSynth) return;
+        // Crear sintetizador de percusión (click agradable)
+        metronomeSynth = new Tone.MembraneSynth({
+            pitchDecay: 0.02,
+            octaves: 2,
+            envelope: { attack: 0.001, decay: 0.1, sustain: 0, release: 0.05 }
+        }).toDestination();
+        // Ajustar volumen
+        metronomeSynth.volume.value = -6;
+    }
+
+    // Loop de metrónomo basado en Transport de Tone.js
+    function setupMetronomeLoop(bpm) {
+        if (metronomeLoop) {
+            metronomeLoop.dispose();
+        }
+        // Cada negra = un click
+        metronomeLoop = new Tone.Loop((time) => {
+            if (metronomeSynth) {
+                metronomeSynth.triggerAttackRelease("C5", "8n", time);
+            }
+            // Animación visual de pulso (global + invitado)
+            triggerPulseAnimation();
+        }, "4n");
+        // Sincronizar loop con el transporte
+        metronomeLoop.start(0);
+    }
+
+    function triggerPulseAnimation() {
+        // animación en barra global y en guest si visible
+        if (pulseGlobalBar) {
+            pulseGlobalBar.style.width = '100%';
+            setTimeout(() => { if(pulseGlobalBar) pulseGlobalBar.style.width = '0%'; }, 80);
+        }
+        if (pulseBarGuest && guestView.style.display !== 'none') {
+            pulseBarGuest.style.width = '100%';
+            setTimeout(() => { if(pulseBarGuest) pulseBarGuest.style.width = '0%'; }, 80);
+        }
+        // efecto rápido en el contenedor
+        const appDiv = document.querySelector('.app-container');
+        if(appDiv) appDiv.classList.add('beat-animation');
+        setTimeout(() => appDiv.classList.remove('beat-animation'), 100);
+    }
+
+    // actualiza el bpm local en Tone.Transport y loop
+    function updateLocalTempo(bpm) {
+        currentTempo = bpm;
+        Tone.Transport.bpm.value = bpm;
+        if (metronomeLoop) {
+            // El loop ya está atado al transporte, solo cambia bpm
+        }
+        if (bpmValueHost) bpmValueHost.innerText = bpm;
+        if (bpmValueGuest) bpmValueGuest.innerText = bpm + " BPM";
+    }
+
+    // Iniciar transporte de forma sincronizada con timestamp absoluto
+    function scheduleStart(serverTimestamp, tempoAtStart) {
+        if (syncTransportStarted) return;
+        const now = Date.now();
+        let delaySeconds = (serverTimestamp - now) / 1000;
+        if (delaySeconds < 0) delaySeconds = 0;
+        const startTime = Tone.now() + delaySeconds;
+        // Asegurar tempo correcto antes de empezar
+        updateLocalTempo(tempoAtStart);
+        Tone.Transport.start(startTime);
+        syncTransportStarted = true;
+        isPlaying = true;
+        if (playPauseBtn) playPauseBtn.innerText = '⏸ Pausar';
+        console.log(`🕒 Inicio sincronizado en +${delaySeconds}s, tempo=${tempoAtStart}`);
+    }
+
+    function scheduleStop() {
+        if (!syncTransportStarted && !isPlaying) return;
+        Tone.Transport.stop();
+        syncTransportStarted = false;
+        isPlaying = false;
+        if (playPauseBtn) playPauseBtn.innerText = '▶ Iniciar';
+    }
+
+    // Cambio de tempo con ramp suave para evitar glitches
+    function smoothTempoChange(newTempo) {
+        if (!isPlaying) {
+            updateLocalTempo(newTempo);
+        } else {
+            // Rampa para mantener sincronía sutil
+            Tone.Transport.bpm.rampTo(newTempo, 0.08);
+            currentTempo = newTempo;
+            if (bpmValueHost) bpmValueHost.innerText = newTempo;
+            if (bpmValueGuest) bpmValueGuest.innerText = newTempo + " BPM";
+        }
+    }
+
+    // Resetear estado de sincronía (al salir de sala)
+    function resetSyncState() {
+        if (metronomeLoop) {
+            try { metronomeLoop.stop(); } catch(e) {}
+        }
+        Tone.Transport.stop();
+        syncTransportStarted = false;
+        isPlaying = false;
+        if (playPauseBtn) playPauseBtn.innerText = '▶ Iniciar';
+    }
+
+    // ------------------- SOCKET.IO / SALAS -------------------
+    function connectSocket() {
+        socket = io({
+            reconnection: true,
+            reconnectionAttempts: 10,
+            reconnectionDelay: 1000
+        });
+        
+        socket.on('connect', () => {
+            console.log('✅ Conectado al servidor');
+            connText.innerText = 'Conectado';
+            ledStatus.classList.add('connected');
+            if (currentRoom) {
+                // Reconectar automáticamente a la sala anterior
+                socket.emit('rejoin-room', { roomId: currentRoom });
+            }
+        });
+        
+        socket.on('disconnect', () => {
+            connText.innerText = 'Desconectado';
+            ledStatus.classList.remove('connected');
+            resetSyncState();
+        });
+
+        socket.on('room-created', ({ roomId }) => {
+            currentRoom = roomId;
+            isHost = true;
+            roomBadge.innerText = roomId;
+            roleBadge.innerText = '👑 Anfitrión';
+            updateUIForRole();
+            // Inicializar audio y metrónomo en estado detenido
+            initAudio();
+            setupMetronomeLoop(currentTempo);
+            updateLocalTempo(120);
+            resetSyncState();
+            // Notificar al servidor que host está listo con tempo por defecto
+            socket.emit('sync-state', { roomId, tempo: currentTempo, isPlaying: false });
+        });
+        
+        socket.on('joined-room', ({ roomId, isHost: hostStatus, tempo, playing }) => {
+            currentRoom = roomId;
+            isHost = hostStatus;
+            roomBadge.innerText = roomId;
+            roleBadge.innerText = isHost ? '👑 Anfitrión' : '🎧 Oyente';
+            updateUIForRole();
+            initAudio();
+            setupMetronomeLoop(tempo);
+            updateLocalTempo(tempo);
+            if (playing) {
+                // Si el metrónomo ya estaba activo en la sala, pedimos estado para re-sync
+                socket.emit('request-current-state', { roomId });
+            } else {
+                resetSyncState();
+            }
+        });
+        
+        // Sincronización maestra: start command con timestamp absoluto
+        socket.on('start-metronome', ({ startTime, tempo }) => {
+            console.log(`🎛 Comando START en ${startTime} tempo ${tempo}`);
+            if (!syncTransportStarted) {
+                // Ajustar tempo previo
+                updateLocalTempo(tempo);
+                scheduleStart(startTime, tempo);
+            }
+        });
+        
+        socket.on('stop-metronome', () => {
+            scheduleStop();
+        });
+        
+        socket.on('tempo-changed', ({ tempo, ramp }) => {
+            smoothTempoChange(tempo);
+        });
+        
+        socket.on('current-state', ({ tempo, playing, startTime }) => {
+            // Para nuevos usuarios que se unen mientras el metrónomo está activo
+            updateLocalTempo(tempo);
+            if (playing && !syncTransportStarted && startTime) {
+                scheduleStart(startTime, tempo);
+            } else if (!playing) {
+                scheduleStop();
+            }
+        });
+        
+        socket.on('room-update', ({ participantCount }) => {
+            participantCountSpan.innerText = `👥 ${participantCount} conectados`;
+        });
+        
+        socket.on('error-message', ({ msg }) => {
+            alert(msg);
+        });
+    }
+    
+    function updateUIForRole() {
+        if (isHost) {
+            hostView.style.display = 'block';
+            guestView.style.display = 'none';
+        } else {
+            hostView.style.display = 'none';
+            guestView.style.display = 'block';
+        }
+    }
+    
+    // Acciones UI
+    function createRoom() {
+        if (socket && socket.connected) {
+            socket.emit('create-room');
+        } else alert("No hay conexión con el servidor");
+    }
+    
+    function joinRoom() {
+        let code = roomCodeInput.value.trim().toUpperCase();
+        if (!code) return alert("Ingresa un código");
+        if (socket && socket.connected) {
+            socket.emit('join-room', { roomId: code });
+        } else alert("Sin conexión");
+    }
+    
+    function startStopMetronome() {
+        if (!isHost) return;
+        if (!isPlaying) {
+            // Planificar inicio 500ms en el futuro para compensar latencia
+            const startTimestamp = Date.now() + 500;
+            socket.emit('start-metronome', { roomId: currentRoom, startTime: startTimestamp, tempo: currentTempo });
+            // No iniciamos localmente aún, esperamos el broadcast del servidor para todos incluido host
+        } else {
+            socket.emit('stop-metronome', { roomId: currentRoom });
+        }
+    }
+    
+    function changeTempo(delta) {
+        if (!isHost) return;
+        let newTempo = currentTempo + delta;
+        if (newTempo < 40) newTempo = 40;
+        if (newTempo > 240) newTempo = 240;
+        if (newTempo === currentTempo) return;
+        socket.emit('change-tempo', { roomId: currentRoom, tempo: newTempo });
+        // El servidor retransmitirá a todos, nosotros también actualizamos localmente por feedback
+        smoothTempoChange(newTempo);
+    }
+    
+    // Listeners UI
+    createBtn.onclick = () => createRoom();
+    joinBtn.onclick = () => joinRoom();
+    if (playPauseBtn) playPauseBtn.onclick = () => startStopMetronome();
+    if (bpmUp) bpmUp.onclick = () => changeTempo(1);
+    if (bpmDown) bpmDown.onclick = () => changeTempo(-1);
+    
+    // Copiar código al portapapeles (opcional)
+    roomBadge.addEventListener('click', () => {
+        if (currentRoom) {
+            navigator.clipboard.writeText(currentRoom);
+            const original = roomBadge.innerText;
+            roomBadge.innerText = '📋 Copiado!';
+            setTimeout(() => roomBadge.innerText = currentRoom, 1200);
+        }
+    });
+    
+    // Inicializar conexión
+    connectSocket();
+    
+    // Pequeño helper: si el usuario toca cualquier botón de audio, desbloquear Tone.js (iOS)
+    const unlockAudio = () => {
+        if (Tone.context.state !== 'running') {
+            Tone.start().then(() => console.log('Audio context iniciado'));
+        }
+    };
+    document.body.addEventListener('click', unlockAudio, { once: true });
+    document.body.addEventListener('touchstart', unlockAudio, { once: true });
+</script>
+
+<!-- El servidor backend debe ejecutarse aparte con Node.js + Express + Socket.io -->
+<!-- Guarda este archivo como public/index.html y crea un server.js -->
+</body>
+</html>
